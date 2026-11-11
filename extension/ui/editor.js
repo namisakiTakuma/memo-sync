@@ -41,7 +41,7 @@ import { APP_NAME, MODE_LABELS, applyAppName, describeProblem, describeStatus, f
 import { createImageStrip } from './images.js';
 import { createSearch } from './search.js';
 import { createLiveEditor } from './live-editor.js';
-import { applyChanges, indentLines, toggleInline } from '../lib/edit-keys.js';
+import { applyChanges, continueList, deleteRange, indentLines, removeMarker, renumberEdit, toggleInline } from '../lib/edit-keys.js';
 import { createSlashMenu, textareaCoords } from './slash-menu.js';
 import { createMemoCopy } from './memo-copy.js';
 import { createSensitiveBar } from './sensitive-bar.js';
@@ -1611,7 +1611,30 @@ el.memo.addEventListener('input', onInput);
 el.memo.addEventListener('input', (event) => slashMenu.edited(event.inputType?.startsWith('insert') ? event.data : null));
 el.memo.addEventListener('blur', () => slashMenu.close());
 
-// ⌘B・⌘I・⌘⇧X・⌘⇧C で書式を付け外しし、Tab と Shift+Tab で字下げを変える（書式付きの入力欄と同じ）。
+// 切り取りや、選んだ行の上に書いたときなど、キー操作のほかで行を消したときも、下に続く番号を振り直す（書式付きの入力欄と同じ）。
+// 書き換える前の本文と選んでいた範囲は beforeinput で覚える。振り直しは消したのとは別に「元に戻す」に入る
+let beforeEdit = null;
+el.memo.addEventListener('beforeinput', (event) => {
+  // 元に戻す・やり直す、日本語の変換中、ドラッグで動かしている途中は振り直さない
+  const skip = event.isComposing || event.inputType.startsWith('history') || event.inputType === 'deleteByDrag';
+  beforeEdit = skip ? null : { value: el.memo.value, start: el.memo.selectionStart, end: el.memo.selectionEnd, type: event.inputType };
+});
+el.memo.addEventListener('input', () => {
+  const before = beforeEdit;
+  beforeEdit = null;
+  if (!before || state.applyingExternal || el.memo.readOnly) return;
+  // 消した範囲は、選んでいた範囲か、カーソルから消した向きで決める。同じ文字が並ぶ所でも、消した場所を取り違えないため
+  const removed = before.value.length - el.memo.value.length;
+  let range = null;
+  if (before.start !== before.end) range = { from: before.start, to: before.end };
+  else if (removed > 0 && before.type.endsWith('Backward')) range = { from: before.start - removed, to: before.start };
+  else if (removed > 0 && before.type.endsWith('Forward')) range = { from: before.start, to: before.start + removed };
+  const { selectionStart, selectionEnd } = el.memo;
+  const result = renumberEdit(before.value, el.memo.value, selectionStart, selectionEnd, range);
+  if (result) editTextarea(result);
+});
+
+// ⌘B・⌘I・⌘⇧X・⌘⇧C で書式を付け外しし、Tab と Shift+Tab で字下げを変え、Enter でリストを続け、Backspace で記号を消す（書式付きの入力欄と同じ）。
 // キーボードだけで使う人のために、Esc を押してから 2 秒以内の Tab は、ふだんどおり次の部品へ移る
 const ESCAPE_TAB_FOR = 2000;
 let escapedAt = 0;
@@ -1640,6 +1663,17 @@ el.memo.addEventListener('keydown', (event) => {
   } else if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
     if (Date.now() - escapedAt < ESCAPE_TAB_FOR) return;
     result = indentLines(el.memo.value, anchor, head, { outdent: event.shiftKey });
+  } else if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && start === end) {
+    // リストでも引用でもない行では、ふつうの改行に任せる
+    result = continueList(el.memo.value, start);
+    if (!result) return;
+  } else if ((event.key === 'Backspace' || event.key === 'Delete') && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    // 記号の直後の Backspace は記号を消す。行を消して番号がずれるときは、振り直しも一緒にする。ほかはふつうに消す
+    const { value } = el.memo;
+    if (event.key === 'Backspace' && start === end) result = removeMarker(value, start);
+    const [from, to] = start !== end ? [start, end] : event.key === 'Backspace' ? [start - 1, start] : [start, start + 1];
+    if (!result && from >= 0 && to <= value.length) result = deleteRange(value, from, to);
+    if (!result) return;
   } else {
     return;
   }

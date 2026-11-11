@@ -83,7 +83,7 @@ memo-sync/
 │   │   ├── drive-sync.js   同期の方式 2：Google ドライブのアプリ専用フォルダ
 │   │   ├── markdown.js     Markdown の読み取りと、書式付きコピー・記号を外したコピーへの変換
 │   │   ├── live-marks.js   書式を付けて表示している間に、どこに書式を付け、どの記号を隠すか
-│   │   ├── edit-keys.js    ⌘B などの書式の付け外しと、Tab の字下げ
+│   │   ├── edit-keys.js    ⌘B などの書式の付け外し、Tab の字下げ、Enter でリストを続ける、番号の振り直し
 │   │   ├── slash-commands.js  「/」で出すメニューの中身と、選んだときの書き換え
 │   │   ├── search.js       すべてのメモからの検索と置換
 │   │   ├── sensitive.js    パスワード・API キー・個人情報らしい文字の検出

@@ -4,7 +4,8 @@
 // どこを隠すかは lib/live-marks.js が決める。
 // チェックボックスは押すと [ ] と [x] を入れ替え、[画像 1] の印には画像を出し、リンクは押すと開く。
 // 「元に戻す」で戻るのは、この入力欄で書いたものとチェックボックスだけ。他の端末から届いた変更は戻さない。
-// ⌘B などの書式と Tab の字下げは lib/edit-keys.js（記号のまま表示する入力欄と同じ）。Esc を押してから Tab を押すと、入力欄の外へ移る。
+// ⌘B などの書式、Tab の字下げ、Enter でリストを続ける、Backspace で記号を消す、項目を消したら番号を振り直すのは lib/edit-keys.js（記号のまま表示する入力欄と同じ）。
+// Esc を押してから Tab を押すと、入力欄の外へ移る。
 
 import {
   Annotation,
@@ -26,7 +27,7 @@ import {
 } from '../vendor/codemirror.js';
 import { isRevealed, liveMarks } from '../lib/live-marks.js';
 import { toggleTask } from '../lib/markdown.js';
-import { indentLines, toggleInline } from '../lib/edit-keys.js';
+import { continueList, indentLines, removeMarker, renumberAfterChange, toggleInline } from '../lib/edit-keys.js';
 import { createRenderer } from './preview.js';
 
 // 他の端末の内容や置換を映す変更。保存し直さない
@@ -35,39 +36,41 @@ const setFocused = StateEffect.define();
 // 画像が読み込めたときなど、本文は同じで見た目だけを作り直す
 const repaint = StateEffect.define();
 
-const HR_RE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
-const QUOTE_RE = /^(?:[ \t　]*>[ \t　]?)+/;
-const ITEM_RE = /^((?:[ \t　]*>[ \t　]?)*)([ \t　]*)(?:([-*+])|(\d{1,9})([.)]))([ \t　]+)(\[[ xX]\]([ \t　]+))?/;
-
-// Enter で、箇条書き・番号・チェックボックス・引用の記号を次の行にも付ける。
-// 中身の無い項目で Enter を押したら、記号を外してリストを終える
+// Enter で、箇条書き・番号・チェックボックス・引用の記号を次の行にも付ける（lib/edit-keys.js の continueList）。
+// 中身の無い項目で Enter を押したら、入れ子なら 1 段浅くし、いちばん外側なら記号を外してリストを終える
 function continueMarkup(view) {
   const { state } = view;
   const range = state.selection.main;
   if (view.composing || state.selection.ranges.length > 1 || !range.empty) return false;
-  const line = state.doc.lineAt(range.head);
-  const at = range.head - line.from;
-  if (HR_RE.test(line.text)) return false;
-  const insert = (text) => {
-    view.dispatch({ changes: { from: range.head, insert: text }, selection: { anchor: range.head + text.length }, scrollIntoView: true, userEvent: 'input' });
-    return true;
-  };
-  const clear = (from) => {
-    view.dispatch({ changes: { from: line.from + from, to: line.to }, selection: { anchor: line.from + from }, userEvent: 'delete' });
-    return true;
-  };
-  const m = line.text.match(ITEM_RE);
-  if (m) {
-    if (at < m[0].length) return false;
-    if (!line.text.slice(m[0].length).trim()) return clear(m[1].length);
-    const marker = m[3] ?? `${Number(m[4]) + 1}${m[5]}`;
-    return insert(`\n${m[1]}${m[2]}${marker}${m[6]}${m[7] ? `[ ]${m[8]}` : ''}`);
-  }
-  const quote = line.text.match(QUOTE_RE)?.[0];
-  if (!quote || at < quote.length) return false;
-  if (!line.text.slice(quote.length).trim()) return clear(0);
-  return insert(`\n${quote}`);
+  const result = continueList(state.doc.toString(), range.head);
+  if (!result) return false;
+  const userEvent = result.changes.some((change) => change.insert) ? 'input' : 'delete';
+  view.dispatch({ changes: result.changes, selection: result.selection, scrollIntoView: true, userEvent });
+  return true;
 }
+
+// 記号の直後の Backspace で、箇条書き・番号・チェックボックスの記号を消す（lib/edit-keys.js の removeMarker）
+function backspaceMarker(view) {
+  const { state } = view;
+  const range = state.selection.main;
+  if (view.composing || state.readOnly || state.selection.ranges.length > 1 || !range.empty) return false;
+  const result = removeMarker(state.doc.toString(), range.head);
+  if (!result) return false;
+  view.dispatch({ changes: result.changes, selection: result.selection, scrollIntoView: true, userEvent: 'delete.backward' });
+  return true;
+}
+
+// 行を消したら、消した所に続く番号を振り直す（lib/edit-keys.js の renumberAfterChange）。
+// 消したのと同じ書き換えに入れるので、1 回の「元に戻す」で一緒に戻る。他の端末の変更と、元に戻す・やり直すは除く
+const renumberOnDelete = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || tr.annotation(External) || tr.isUserEvent('undo') || tr.isUserEvent('redo')) return tr;
+  const changes = [];
+  tr.changes.iterChanges((fromA, toA, fromB, toB, inserted) => changes.push({ from: fromA, to: toA, insert: inserted.toString() }));
+  if (changes.length !== 1) return tr;
+  const [{ from, to, insert }] = changes;
+  const fixes = renumberAfterChange(tr.startState.doc.toString(), from, to, insert);
+  return fixes.length ? [tr, { changes: fixes, sequential: true }] : tr;
+});
 
 // { changes, selection } の書き換えを当てる。前後に書いた文字とまとめずに、1 回の「元に戻す」で戻るようにする
 function applyEdit(view, { changes, selection }) {
@@ -315,7 +318,7 @@ export function createLiveEditor({ parent, maxLength, keys = [], onChange, onSel
   const editableConfig = (on) => [EditorView.editable.of(on), EditorState.readOnly.of(!on)];
 
   const extensions = () => [
-    keymap.of([...keys, { key: 'Enter', run: continueMarkup }, ...editKeys]),
+    keymap.of([...keys, { key: 'Enter', run: continueMarkup }, { key: 'Backspace', run: backspaceMarker }, ...editKeys]),
     history(),
     keymap.of([...defaultKeymap, ...historyKeymap]),
     EditorView.lineWrapping,
@@ -327,6 +330,7 @@ export function createLiveEditor({ parent, maxLength, keys = [], onChange, onSel
     marksField,
     decoField,
     limitLength,
+    renumberOnDelete,
     EditorView.updateListener.of((update) => {
       const own = update.transactions.filter((tr) => tr.docChanged && !tr.annotation(External));
       if (own.length) {

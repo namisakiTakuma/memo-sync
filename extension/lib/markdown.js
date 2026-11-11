@@ -115,7 +115,7 @@ function startsBlock(lines, i) {
 }
 
 // 字下げの幅。タブは 4、全角の空白は 2 と数える
-function indentWidth(space) {
+export function indentWidth(space) {
   let width = 0;
   for (const c of space) width += c === '\t' ? 4 : c === '　' ? 2 : 1;
   return width;
