@@ -465,6 +465,24 @@ export class Engine {
     });
   }
 
+  // 設定画面の「今と見比べる」で選んだ行を戻した文章に、今のメモを置き換える。
+  // base は見比べたときの今の内容。そのあとで書き換わっていたら（別の画面や PC から）、置き換えずに知らせる。
+  // 置き換える前の状態はバックアップに残す
+  async mergeMemo(id, base, text) {
+    if (!isValidId(id) || typeof base !== 'string' || typeof text !== 'string') throw new TypeError('不正なメモです');
+    if (text.length > MAX_TEXT_LENGTH) {
+      throw new LimitError(`1 つのメモは ${MAX_TEXT_LENGTH.toLocaleString()} 文字までです`);
+    }
+    return this.change(async (doc, now) => {
+      const memo = doc.memos[id];
+      if (!memo || !visibleIds(doc).includes(id)) throw new Error('今のメモが見つかりません。削除されたかもしれません');
+      if (memo.text !== base) throw new Error('見比べている間に、今のメモが書き換わりました。もう一度見比べてください');
+      await this.saveBackup(doc, 'restore');
+      const next = { ...labelOf(memo), text, updatedAt: Math.max(now, memo.updatedAt + 1) };
+      return { doc: { ...doc, memos: { ...doc.memos, [id]: next } }, result: {} };
+    });
+  }
+
   async setMode(mode) {
     if (!MODES.includes(mode)) throw new TypeError('不明な同期方式です');
     await this.ready();
@@ -791,7 +809,7 @@ export class Engine {
 
   // Chrome 同期の領域が他の端末によって変わったとき
   async onRemoteChange(changes) {
-    // グループの色など、メモ以外の同期データの変化では同期しない
+    // グループの並び順など、メモ以外の同期データの変化では同期しない
     const memoKeys = Object.keys(changes).filter((key) => key === 'meta' || key.startsWith('h:') || key.startsWith('c:'));
     if (!memoKeys.length) return;
     if ((await this.mode()) !== 'chrome') return;

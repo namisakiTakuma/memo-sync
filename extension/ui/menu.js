@@ -5,7 +5,6 @@
 //
 // 項目の種類：
 //   { type: 'item', label, shortcut?, disabled?, danger?, onSelect }
-//   { type: 'swatches', label, options: [{ key, label, hex, checked }], onSelect(key) }  色を選ぶ
 //   { type: 'separator' }
 
 const ITEM_SELECTOR = '[role^="menuitem"]:not(:disabled)';
@@ -54,8 +53,6 @@ export function createMenu(box) {
         line.setAttribute('role', 'separator');
         return line;
       }
-      case 'swatches':
-        return swatches(entry);
       default: {
         const node = button('menuitem', entry.label, () => choose(entry.onSelect));
         node.disabled = !!entry.disabled;
@@ -69,27 +66,6 @@ export function createMenu(box) {
         return node;
       }
     }
-  }
-
-  function swatches(entry) {
-    const row = document.createElement('div');
-    row.className = 'menu-swatches';
-    row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', entry.label);
-    for (const option of entry.options) {
-      const node = document.createElement('button');
-      node.type = 'button';
-      node.className = 'menu-swatch';
-      node.setAttribute('role', 'menuitemradio');
-      node.setAttribute('aria-checked', String(!!option.checked));
-      node.setAttribute('aria-label', option.label);
-      node.title = option.label;
-      node.tabIndex = -1;
-      node.style.setProperty('--dot', option.hex);
-      node.addEventListener('click', () => choose(() => entry.onSelect(option.key)));
-      row.append(node);
-    }
-    return row;
   }
 
   // 開いた元（anchor）の近くに置く。画面からはみ出すときは上に出すか、高さを縮めてスクロールさせる

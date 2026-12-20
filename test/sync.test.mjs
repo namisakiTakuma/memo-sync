@@ -234,6 +234,17 @@ for (const mode of ['chrome', 'drive']) {
     assert.equal(after.ids[1], memoId);
     assert.equal((await visibleTexts(a))[1], '元の内容\nA で足した行');
     await assert.rejects(a.engine.restoreBackupMemo(alert.backupAt, 'nothere'), /見つかりません/);
+    // 見比べて、負けた方にだけあった行を今のメモに戻せる。戻す前の状態はバックアップに残る
+    const current = (await visibleTexts(a))[0];
+    await assert.rejects(a.engine.mergeMemo(ids[0], '古い内容', 'x'), /書き換わりました/);
+    await a.engine.mergeMemo(ids[0], current, '元の内容\nA で足した行\nB で足した行');
+    assert.equal((await visibleTexts(a))[0], '元の内容\nA で足した行\nB で足した行');
+    const { backups: after2 } = await a.local.get('backups');
+    assert.equal(after2[0].reason, 'restore');
+    // 戻した内容は B にも届く
+    await a.engine.sync();
+    await b.engine.sync();
+    assert.equal((await visibleTexts(b))[0], '元の内容\nA で足した行\nB で足した行');
     // B は自分の編集が残ったので、お知らせは出ない
     await b.engine.sync();
     assert.equal((await b.local.get('alert')).alert, undefined);

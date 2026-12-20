@@ -61,13 +61,6 @@
           <button id="alert-close" type="button">閉じる</button>
         </div>
       </div>
-      <div id="confirm-tabs" class="confirm info" role="group" aria-describedby="confirm-tabs-text" hidden>
-        <span id="confirm-tabs-text">表示中のページの URL を読むために、タブを読み取る許可を求めます。Chrome は「閲覧履歴の読み取り」と表示しますが、使うのは「URL を入れる」を押したときに表示中のタブのタイトルと URL を読むときだけです。</span>
-        <div class="confirm-actions">
-          <button id="confirm-tabs-yes" class="primary" type="button" aria-describedby="confirm-tabs-text">許可する</button>
-          <button id="confirm-tabs-no" type="button">やめる</button>
-        </div>
-      </div>
       <div id="search-results" class="search-results" hidden>
         <ul id="search-list" class="search-list" role="listbox" aria-label="検索結果"></ul>
         <p id="search-empty" class="search-empty" hidden></p>
@@ -122,12 +115,19 @@
           <button id="copy-check-no" type="button">やめる</button>
         </div>
       </div>
+      <div id="confirm-tabs" class="confirm info" role="group" aria-describedby="confirm-tabs-text" hidden>
+        <span id="confirm-tabs-text">表示中のページの URL を読むために、タブを読み取る許可を求めます。Chrome は「閲覧履歴の読み取り」と表示しますが、使うのは「URL を入れる」を押したときに表示中のタブのタイトルと URL を読むときだけです。</span>
+        <div class="confirm-actions">
+          <button id="confirm-tabs-yes" class="primary" type="button" aria-describedby="confirm-tabs-text">許可する</button>
+          <button id="confirm-tabs-no" type="button">やめる</button>
+        </div>
+      </div>
       <div class="toolbar">
         <div class="toolbar-actions">
           <button id="insert-time" type="button" title="今の日時を、書いている場所に入れる">日時を入れる</button>
           <button id="insert-url" type="button" title="表示中のページのタイトルと URL を、書いている場所に入れる">URL を入れる</button>
           <span id="copy-split" class="split-button">
-            <button id="copy-memo" type="button" title="AI に渡すために、文章と画像をまとめてコピーする&#10;▾ か右クリック：書式付きや、記号を外してコピーする" aria-description="Shift+F10 で、書式付きや記号を外してコピーするメニューを開く">コピー</button>
+            <button id="copy-memo" type="button" title="AI に渡すために、文章と画像をまとめてコピーする&#10;▾ か右クリック：書式付きや、記号を外してコピーする" aria-description="Shift+F10 で、書式付きや記号を外してコピーするメニューを開く"><span class="copy-label">コピー</span><span class="copy-done" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M3.2 8.6 6.4 11.6 12.8 4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/></svg>済み</span></button>
             <button id="copy-more" class="more-button" type="button" tabindex="-1" aria-hidden="true" title="書式付きや、記号を外してコピーする"><svg viewBox="0 0 10 10"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </span>
         </div>

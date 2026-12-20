@@ -32,7 +32,7 @@ export function chromeSyncBytes(doc) {
   return total;
 }
 
-// 同期の領域にある、メモ以外のもの（グループの色など）の大きさ。all は chrome.storage.sync.get(null) の結果
+// 同期の領域にある、メモ以外のもの（グループの並び順など）の大きさ。all は chrome.storage.sync.get(null) の結果
 export function otherSyncBytes(all) {
   return Object.entries(all ?? {})
     .filter(([key]) => !isMemoKey(key))

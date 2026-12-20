@@ -151,6 +151,7 @@ const handlers = {
   import: (msg) => engine.importItems(msg.items, msg.strategy),
   restore: (msg) => engine.restore(msg.at),
   restoreBackupMemo: (msg) => engine.restoreBackupMemo(msg.at, msg.id),
+  mergeMemo: (msg) => engine.mergeMemo(msg.id, msg.base, msg.text),
 };
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

@@ -173,14 +173,14 @@ test('取り込みは取り込んだ先のメモの ID を返し、画像だけ�
   await assert.rejects(d.engine.importItems([{ text: 'x', images: -1 }], 'append'), /不正/);
 });
 
-test('グループの色など、メモ以外の同期データが変わっても同期し直さない', async () => {
+test('グループの並び順など、メモ以外の同期データが変わっても同期し直さない', async () => {
   const d = createDevice({ clock: createClock() });
   await d.engine.ready();
   let scheduled = 0;
   d.engine.scheduleSync = () => {
     scheduled++;
   };
-  await d.engine.onRemoteChange({ groupColors: { newValue: { 仕事: 'red' } } });
+  await d.engine.onRemoteChange({ groupOrder: { newValue: ['仕事'] } });
   assert.equal(scheduled, 0);
   await d.engine.onRemoteChange({ meta: { newValue: { v: 1, o: [], ou: 5 } } });
   assert.equal(scheduled, 1);

@@ -55,7 +55,7 @@ function formatBytes(bytes) {
 
 // ---- 同期 ----
 
-// Chrome の同期機能に切り替えたときの見積もり（メモと、同期の領域にあるグループの色など）
+// Chrome の同期機能に切り替えたときの見積もり（メモと、同期の領域にあるグループの並び順など）
 async function chromeSyncEstimate() {
   const doc = await readLocalDoc(chrome.storage.local);
   const others = otherSyncBytes(await chrome.storage.sync.get(null));
@@ -377,6 +377,7 @@ async function renderShortcut() {
   const commands = await chrome.commands.getAll();
   const shortcut = (name) => commands.find((command) => command.name === name)?.shortcut || '未設定';
   $('shortcut-open').textContent = shortcut('_execute_action');
+  $('shortcut-palette').textContent = isMac ? '⌘K' : 'Ctrl+K';
   $('shortcut-search').textContent = isMac ? '⌘F' : 'Ctrl+F';
   $('shortcut-replace').textContent = isMac ? '⌘⇧H' : 'Ctrl+H';
   $('shortcut-preview').textContent = isMac ? '⌘E' : 'Ctrl+E';

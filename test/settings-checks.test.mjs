@@ -35,9 +35,9 @@ test('Chrome 同期に切り替えたときの大きさは、実際に書く大�
   assert.equal(chromeSyncBytes(d), written);
 });
 
-test('メモ以外（グループの色など）の大きさだけを数える', () => {
+test('メモ以外（グループの並び順など）の大きさだけを数える', () => {
   assert.equal(otherSyncBytes({ meta: { v: 1 }, 'h:a': {}, 'c:a:0': {} }), 0);
-  assert.ok(otherSyncBytes({ groupColors: { 仕事: 'red' } }) > 0);
+  assert.ok(otherSyncBytes({ groupOrder: ['仕事'] }) > 0);
 });
 
 test('上限に近い大きさは切り替えさせない', () => {

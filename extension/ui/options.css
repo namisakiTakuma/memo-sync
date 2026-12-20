@@ -830,3 +830,106 @@ kbd {
 .accent-gray {
   background: var(--theme-gray);
 }
+
+/* ---- バックアップを今と見比べる ---- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.compare {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--bg);
+  border-radius: var(--radius);
+}
+
+.compare-title {
+  font-size: 0.875rem;
+}
+
+.diff,
+.diff ul {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diff-line {
+  display: grid;
+  grid-template-columns: 1.4em minmax(0, 1fr);
+  padding: 2px 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+}
+
+.diff-sign {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.diff-line.fold {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  padding-left: calc(1.4em + 8px);
+}
+
+/* 色は付けず、この時だけの行は薄く、今だけの行は塗りで分ける。戻すと決めた行だけを、ちょこメモの色にする */
+.diff-line.del {
+  color: var(--muted);
+}
+
+.diff-line.add {
+  background: var(--surface);
+}
+
+.diff-line.del.kept {
+  color: inherit;
+  background: var(--accent-soft);
+}
+
+.diff-line.del.kept .diff-sign {
+  color: var(--accent);
+}
+
+.diff-line.add.dropped {
+  background: none;
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.diff-hunk {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 6px 0;
+  border-block: 0.5px solid var(--separator);
+}
+
+.diff-hunk + .diff-hunk {
+  border-top: 0;
+}
+
+.compare mark {
+  color: inherit;
+  background: var(--accent-soft);
+  border-radius: 3px;
+}
+
+.diff-hunk > ul {
+  justify-self: stretch;
+}
+
+.compare .memo-preview {
+  max-height: 16em;
+  background: var(--surface);
+}

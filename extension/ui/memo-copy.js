@@ -59,8 +59,9 @@ async function saveImage(value, path) {
 }
 
 // getText() は入力欄の今の文字、getMemo() は { doc, memoId }、isVeiled() はメモを隠している間 true。
-// showNotice(text, tone, { action }) はお知らせ（notice.js）。openMenu(anchor, entries, options) はメニュー（menu.js）
-export function createMemoCopy({ view, getMemo, getText, isVeiled, showNotice, openMenu }) {
+// showNotice(text, tone, { action }) はお知らせ（notice.js）、say(text) は画面に出さず読み上げだけで伝える。
+// openMenu(anchor, entries, options) はメニュー（menu.js）
+export function createMemoCopy({ view, getMemo, getText, isVeiled, showNotice, say = showNotice, openMenu }) {
   const el = {
     button: $('copy-memo'),
     more: $('copy-more'),
@@ -172,13 +173,29 @@ export function createMemoCopy({ view, getMemo, getText, isVeiled, showNotice, o
     el.more.disabled = true;
     const masked = mask && findings.length ? '見つけた文字を伏せて、' : '';
     return job
-      .then((result) => showNotice(doneText(format, result, masked)))
+      .then((result) => {
+        // 思ったとおりにコピーできたときは、ボタンの「✓ 済み」だけで伝える（読み上げには伝える）。
+        // 伏せた文字がある・入らなかった画像があるなど、知っておいてほしいことがあるときだけお知らせを出す
+        const text = doneText(format, result, masked);
+        const worthTelling = masked || result.missing > 0 || (format === 'plain' && result.saved > 0);
+        if (worthTelling) showNotice(text);
+        else say(text);
+        showDone();
+      })
       .catch((error) => showNotice(errorText(error, 'コピーできませんでした。'), 'error'))
       .finally(() => {
         working = false;
         el.button.disabled = false;
         el.more.disabled = false;
       });
+  }
+
+  // コピーできたら、押したボタンそのものを少しの間「✓ 済み」に変える（目はボタンを見ているので、そこで伝える）
+  let doneTimer;
+  function showDone() {
+    clearTimeout(doneTimer);
+    el.button.classList.add('done');
+    doneTimer = setTimeout(() => el.button.classList.remove('done'), 1600);
   }
 
   // ▾・右クリック・Shift+F10 で開く、ほかの形でコピーするメニュー
