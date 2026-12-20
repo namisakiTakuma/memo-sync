@@ -1,30 +1,45 @@
-/* 設定画面 */
+/* 設定画面。macOS のシステム設定と同じく、灰色の地に角の丸い白い面（まとまり）を並べる */
 
 body {
-  background: var(--surface);
+  background: var(--bg-grouped);
 }
 
 .page {
   max-width: 720px;
   margin: 0 auto;
-  padding: 24px 16px 48px;
+  padding: 32px 16px 64px;
 }
 
 .page-head {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 14px;
+  margin-bottom: 20px;
 }
 
+.page-head img {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  box-shadow: var(--shadow-chip);
+}
+
+/* 見出しは大きいほど字間と行間を詰める */
 h1 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  font-feature-settings: "palt";
 }
 
 h2 {
-  margin: 0 0 8px;
-  font-size: 1rem;
+  margin: 0 0 6px;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.3;
+  font-feature-settings: "palt";
 }
 
 h2:focus {
@@ -36,21 +51,38 @@ h2:focus-visible {
   outline-offset: 2px;
 }
 
+/* まとまりの中の小見出しは、小さく薄く */
 h3 {
-  margin: 16px 0 8px;
-  font-size: 0.875rem;
+  margin: 20px 0 8px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 /* 入力欄・選ぶ欄の縁は、背景との差がはっきりした色にする */
 select,
 input[type="text"],
 textarea {
-  border-color: var(--border-strong);
+  border: 1px solid var(--border-strong);
 }
 
-/* 目次（狭い画面では上に横に並べ、広い画面では右に縦に並べる） */
+select {
+  padding: 4px 10px;
+  background-color: var(--bg);
+}
+
+/* 目次。狭い画面では上に横 1 行に並べて、スクロールしても上に浮かせる（半透明の素材で、下を流れる文字をぼかす）。
+   広い画面では右に縦に並べる */
 .toc {
-  margin-bottom: 16px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -16px 16px;
+  padding: 8px 16px;
+  background: var(--material);
+  backdrop-filter: var(--material-blur);
+  box-shadow: 0 0.5px 0 var(--separator);
 }
 
 .toc-title {
@@ -59,36 +91,55 @@ textarea {
 
 .toc ul {
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
   margin: 0;
-  padding: 0;
+  padding: 2px;
+  overflow-x: auto;
   list-style: none;
+  scrollbar-width: none;
+  /* 右端を薄く消して、横に続きがあると分かるようにする */
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
 }
 
 .toc a {
   display: inline-block;
-  padding: 3px 10px;
+  padding: 4px 12px;
   color: var(--text);
+  white-space: nowrap;
   text-decoration: none;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  font-feature-settings: "palt";
+  letter-spacing: 0.02em;
+  background: var(--surface);
   border-radius: 999px;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .toc a:hover {
-  border-color: var(--accent);
-  text-decoration: underline;
+  background: var(--surface-strong);
+}
+
+.toc a[aria-current="true"] {
+  color: var(--accent-text);
+  background: var(--accent);
+}
+
+/* 目次の下に隠れないよう、見出しへ飛んだときは目次の分だけ下げる */
+.card {
+  scroll-margin-top: 64px;
+}
+
+h2[id] {
+  scroll-margin-top: 76px;
 }
 
 /* 広い画面：目次を右に見出しの一覧として縦に並べ、スクロールしても見えるようにする。
-   いま見ている欄には印を付ける（options.js の setupToc） */
+   いま見ている欄は、macOS のサイドバーと同じく強調の色で塗る（options.js の setupToc） */
 @media (min-width: 1000px) {
   .page {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 200px;
+    grid-template-columns: minmax(0, 1fr) 210px;
     column-gap: 32px;
-    max-width: 952px;
+    max-width: 962px;
   }
 
   .page-head {
@@ -107,71 +158,70 @@ textarea {
     align-self: start;
     position: sticky;
     top: 24px;
-    margin-bottom: 0;
+    margin: 0;
+    padding: 0;
+    background: none;
+    backdrop-filter: none;
+    box-shadow: none;
   }
 
   .toc-title {
     display: block;
-    margin: 0 0 8px;
-    padding-left: 14px;
+    margin: 0 0 6px;
+    padding-left: 12px;
     color: var(--muted);
+    font-size: 0.75rem;
     font-weight: 600;
+    letter-spacing: 0.02em;
   }
 
   .toc ul {
     flex-direction: column;
-    flex-wrap: nowrap;
-    gap: 0;
-    border-left: 2px solid var(--border);
+    gap: 2px;
+    overflow: visible;
   }
 
   .toc a {
     display: block;
-    margin-left: -2px;
-    padding: 5px 12px;
-    color: var(--muted);
+    padding: 6px 12px;
     background: none;
-    border: 0;
-    border-left: 2px solid transparent;
-    border-radius: 0;
+    border-radius: var(--radius);
   }
 
   .toc a:hover {
-    color: var(--text);
-    border-left-color: var(--border-strong);
-    text-decoration: none;
+    background: var(--surface);
   }
 
-  .toc a[aria-current="true"] {
-    color: var(--text);
-    font-weight: 600;
-    border-left-color: var(--accent);
+  .card {
+    scroll-margin-top: 12px;
+  }
+
+  h2[id] {
+    scroll-margin-top: 24px;
   }
 }
 
+/* まとまり。縁は引かず、地との明るさの差で分ける */
 .card {
-  scroll-margin-top: 12px;
-}
-
-h2[id] {
-  scroll-margin-top: 24px;
-}
-
-.card {
-  margin-bottom: 16px;
-  padding: 18px 20px;
+  margin-bottom: 20px;
+  padding: 20px 22px;
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-xl);
+  box-shadow: 0 0.5px 1px light-dark(rgb(0 0 0 / 0.06), transparent);
+}
+
+@media (prefers-contrast: more) {
+  .card {
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
 }
 
 /* 気をつけてほしいこと（設定画面に書いておく注意） */
 .caution {
   margin: 0 0 12px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   background: var(--warn-soft);
-  border-left: 3px solid var(--warn);
-  border-radius: 0 var(--radius) var(--radius) 0;
+  border-radius: var(--radius-lg);
 }
 
 .caution strong {
@@ -186,6 +236,10 @@ h2[id] {
   color: var(--muted);
 }
 
+.hint {
+  font-size: 0.8125rem;
+}
+
 /* 説明の一文目の後に続ける箇条 */
 .lead:has(+ .lead-list) {
   margin-bottom: 4px;
@@ -195,6 +249,7 @@ h2[id] {
   color: var(--muted);
 }
 
+/* 同期の方式。選んでいる方は、強調の色を薄く敷いて縁を付ける */
 .modes {
   display: grid;
   gap: 8px;
@@ -203,20 +258,31 @@ h2[id] {
 
 .mode {
   display: flex;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 0 0 1px var(--border);
   cursor: pointer;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease, transform var(--dur-spring) var(--ease-spring);
 }
 
-.mode:has(input:checked) {
-  border-color: var(--accent);
+.mode:hover:not(:has(input:disabled)) {
+  background: var(--surface);
+}
+
+.mode:active:not(:has(input:disabled)) {
+  transform: scale(0.99);
+  transition-duration: 0s;
+}
+
+.mode:has(input:checked),
+.mode:has(input:checked):hover {
   background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
 .mode:has(input:disabled) {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: default;
 }
 
@@ -230,21 +296,26 @@ h2[id] {
   gap: 2px;
 }
 
+.mode-body strong {
+  font-feature-settings: "palt";
+}
+
 .mode-body span {
   color: var(--muted);
 }
 
 .detail {
   margin: 0 0 12px;
-  padding: 12px;
+  padding: 14px;
   background: var(--surface);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
 }
 
 .detail p {
   margin-top: 0;
 }
 
+/* 使用量の帯。溝の中を強調の色が伸びる */
 .usage {
   display: flex;
   align-items: center;
@@ -254,7 +325,35 @@ h2[id] {
 
 .usage meter {
   flex: 1;
-  height: 12px;
+  height: 8px;
+}
+
+meter {
+  appearance: none;
+  border-radius: 999px;
+  background: var(--track);
+}
+
+meter::-webkit-meter-bar {
+  height: 8px;
+  background: var(--track);
+  border: 0;
+  border-radius: 999px;
+}
+
+meter::-webkit-meter-optimum-value {
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+meter::-webkit-meter-suboptimum-value {
+  background: var(--warn);
+  border-radius: 999px;
+}
+
+meter::-webkit-meter-even-less-good-value {
+  background: var(--danger);
+  border-radius: 999px;
 }
 
 .status-row {
@@ -308,8 +407,21 @@ h2[id] {
 
 /* 同期方式を選んだときの説明と、切り替えるボタン */
 .detail.choice {
-  border: 1px solid var(--accent);
   background: var(--accent-soft);
+}
+
+/* 出てくる説明や確認は、上から少しずれた所から薄く現れる */
+:is(.detail, .problem, .inline-confirm, .message:not(:empty)) {
+  transition:
+    opacity var(--dur-fade) ease,
+    transform var(--dur-spring) var(--ease-spring);
+}
+
+@starting-style {
+  :is(.detail, .problem, .inline-confirm) {
+    opacity: 0;
+    transform: translateY(calc(var(--enter-shift) * -1));
+  }
 }
 
 /* 同期に失敗しているとき */
@@ -318,10 +430,9 @@ h2[id] {
   gap: 8px;
   justify-items: start;
   margin: 0 0 12px;
-  padding: 12px;
+  padding: 14px;
   background: var(--danger-soft);
-  border: 1px solid var(--danger);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
 }
 
 .problem p {
@@ -334,21 +445,27 @@ h2[id] {
   display: grid;
   gap: 8px;
   margin-top: 8px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   background: var(--danger-soft);
-  border: 1px solid var(--danger);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
 }
 
 .inline-confirm p {
   margin: 0;
 }
 
+/* 帯や確認の中のボタンは、帯の色が透ける塗りにする */
+:is(.problem, .inline-confirm, .detail.choice, .caution) button:not(.primary, .danger) {
+  background-color: light-dark(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.1));
+}
+
 /* 印（重なったメモなど） */
 .badge {
   justify-self: start;
-  padding: 0 8px;
+  padding: 1px 8px;
   font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   border-radius: 999px;
 }
 
@@ -356,7 +473,6 @@ h2[id] {
 .backup-info .badge.warn {
   color: var(--warn);
   background: var(--warn-soft);
-  border: 1px solid var(--warn);
 }
 
 .hint-inline {
@@ -377,10 +493,22 @@ h2[id] {
   color: var(--danger);
 }
 
+/* 表示の設定は、左に名前、右に選ぶ欄を置いた行にし、行の間に細い線を引く（システム設定の並び） */
 .field {
   display: grid;
   gap: 6px;
   justify-items: start;
+  padding: 12px 0;
+}
+
+label.field {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+}
+
+.field + .field {
+  border-top: 1px solid var(--separator);
 }
 
 /* 取り込むファイル（ボタンで選ぶか、枠に落とす） */
@@ -388,14 +516,16 @@ h2[id] {
   display: grid;
   gap: 6px;
   margin-bottom: 12px;
-  padding: 12px;
-  border: 1px dashed var(--border-strong);
-  border-radius: 8px;
+  padding: 14px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform var(--dur-spring) var(--ease-spring);
 }
 
 .file-drop.dropping {
   border-color: var(--accent);
   background: var(--accent-soft);
+  transform: scale(1.01);
 }
 
 .file-picker {
@@ -424,19 +554,29 @@ h2[id] {
 
 /* メモの画面の「許可する」から開いたとき */
 .permission-row.highlight {
-  padding: 10px 12px;
+  padding: 12px 14px;
   background: var(--accent-soft);
-  border: 1px solid var(--accent);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
 }
 
 .choices {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 12px 0;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+
+.choices legend {
+  float: left;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.choices input {
+  accent-color: var(--accent);
 }
 
 .import-list {
@@ -452,11 +592,12 @@ h2[id] {
 }
 
 hr {
-  margin: 16px 0;
+  margin: 20px 0;
   border: none;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--separator);
 }
 
+/* バックアップとゴミ箱の一覧 */
 .backup-list {
   display: grid;
   gap: 8px;
@@ -470,9 +611,9 @@ hr {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 .backup-info {
@@ -509,14 +650,13 @@ hr {
 .backup-memo {
   display: grid;
   gap: 6px;
-  padding: 10px;
+  padding: 12px;
   background: var(--surface);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
 }
 
 .backup-memo.conflicted {
   background: var(--warn-soft);
-  border: 1px solid var(--warn);
 }
 
 .backup-memo-head {
@@ -529,13 +669,12 @@ hr {
 .memo-preview {
   max-height: 10em;
   margin: 0;
-  padding: 8px;
+  padding: 10px;
   overflow: auto;
   font: inherit;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: var(--bg);
-  border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
@@ -548,16 +687,16 @@ hr {
   margin-bottom: 4px;
 }
 
-.field + .field {
-  margin-top: 14px;
-}
-
 .shortcuts {
   display: grid;
   grid-template-columns: auto auto;
-  gap: 6px 12px;
+  gap: 8px 16px;
   align-items: center;
   margin: 0;
+}
+
+.shortcuts dt {
+  font-feature-settings: "palt";
 }
 
 .shortcuts dd {
@@ -569,14 +708,18 @@ hr {
   margin-top: 16px;
 }
 
+/* キーの印。キーボードのキーの形に見せる */
 kbd {
-  padding: 2px 8px;
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 7px;
   font: inherit;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-bottom-width: 2px;
-  border-radius: var(--radius);
+  text-align: center;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--border), 0 1px 0 var(--border);
 }
 
 .buttons .hint {
@@ -594,37 +737,42 @@ kbd {
   color: var(--muted);
 }
 
-/* テーマの色 */
+/* テーマの色。macOS の「アクセントカラー」と同じく色の丸を並べ、選んだ丸の中に白い点を出す */
 .accent-field {
   margin: 0;
-  padding: 0;
   border: none;
 }
 
 .accent-field legend {
-  margin-bottom: 6px;
+  float: left;
+  width: 100%;
+  margin-bottom: 8px;
   padding: 0;
 }
 
 .accent-choices {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px 10px;
 }
 
 .accent-choice {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  gap: 4px;
+  min-width: 36px;
+  padding: 4px 2px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
 .accent-choice:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .accent-choice input {
@@ -639,9 +787,24 @@ kbd {
 }
 
 .accent-dot {
-  width: 14px;
-  height: 14px;
+  position: relative;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  transition: transform var(--dur-spring) var(--ease-spring);
+}
+
+.accent-choice:hover .accent-dot {
+  transform: scale(1.08);
+}
+
+.accent-choice:has(input:checked) .accent-dot::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: #ffffff;
 }
 
 .accent-green {

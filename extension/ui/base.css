@@ -1,38 +1,82 @@
-/* すべての画面で共通の色・文字・ボタン */
+/* すべての画面で共通の色・文字・ボタン・動き。
+   見た目と動きは Apple のやり方に合わせる（WWDC の Designing Fluid Interfaces などを Web に置き換えたもの）。
+   - 押した瞬間に応える。ボタンは押したときに少し沈み、離すとばねで戻る
+   - 出てくるものは、出した元から出て、同じ道を通って戻る。動きは途中で向きを変えられる CSS の transition か、ばね（motion.js）で書く
+   - 浮かぶもの（メニュー）は半透明の「素材」にして、下の文字をぼかして見せる
+   - 「視差効果を減らす」「透明度を下げる」「コントラストを上げる」の設定に従う */
 
 /* 色は light-dark() で明るい表示と暗い表示を一緒に書く。どちらになるかは color-scheme で決まり、
-   設定の「テーマ」（data-theme）で固定できる。強調の色は「テーマの色」（data-accent）で選ぶ */
+   設定の「テーマ」（data-theme）で固定できる。強調の色は「テーマの色」（data-accent）で選ぶ。
+   文字の色はどれも地との差を 4.5:1 以上、入力欄の縁は 3:1 以上にしてある */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#ffffff, #1a1d21);
-  --surface: light-dark(#f3f5f7, #24282d);
-  --surface-strong: light-dark(#e5e9ed, #2e3339);
-  --border: light-dark(#d2d8de, #3b4148);
+  /* 地と面。Apple のシステムの色に合わせる */
+  --bg: light-dark(#ffffff, #1c1c1e);
+  --bg-grouped: light-dark(#f2f2f7, #000000);
+  --bg-elevated: light-dark(#ffffff, #2c2c2e);
+  /* ボタンなどの塗り。半透明にして、載っている面の色になじませる */
+  --surface: light-dark(rgb(120 120 128 / 0.12), rgb(120 120 128 / 0.24));
+  --surface-strong: light-dark(rgb(120 120 128 / 0.2), rgb(120 120 128 / 0.36));
+  /* タブを並べる溝の色 */
+  --track: light-dark(rgb(118 118 128 / 0.12), rgb(118 118 128 / 0.24));
+  --thumb: light-dark(#ffffff, #636366); /* 溝の中で選んでいる物の板（iOS のセグメントと同じ色） */
+  --separator: light-dark(rgb(60 60 67 / 0.16), rgb(84 84 88 / 0.6));
+  --border: light-dark(#d8d8dc, #3a3a3c);
   /* 入力欄の縁。背景との差を 3:1 以上にして、どこに書けるかが分かるようにする */
-  --border-strong: light-dark(#858f9a, #6a737c);
-  --text: light-dark(#1c2228, #e6e9ec);
-  --muted: light-dark(#5a6571, #9ba5af);
+  --border-strong: light-dark(#8a8a8e, #7c7c80);
+  --text: light-dark(#1d1d1f, #f5f5f7);
+  --muted: light-dark(#6e6e73, #98989d);
   /* 設定の「テーマの色」6 色。明るい表示の強調の色で、設定画面の色の丸にも使う */
-  --theme-green: #187561;
-  --theme-blue: #2457c5;
-  --theme-purple: #6d3fc0;
-  --theme-pink: #c0306b;
-  --theme-orange: #b4540a;
-  --theme-gray: #3f4954;
-  --accent: light-dark(var(--theme-green), #4cc4a0);
-  --accent-hover: light-dark(#11604f, #6fd3b5);
-  --accent-text: light-dark(#ffffff, #0d1a16);
-  --accent-soft: light-dark(#e2f1ec, #1c3931);
-  --danger: light-dark(#b42318, #ff8b7b);
-  --danger-text: light-dark(#ffffff, #2a0f0b);
-  --danger-soft: light-dark(#fdeceb, #3b2220);
-  --warn: light-dark(#9a5b00, #f0b85a);
-  --warn-soft: light-dark(#fdf3e2, #3a2f1c);
-  --mark: light-dark(#fde68a, #6b5a1e);
-  --focus: light-dark(#2b6fd6, #79adff);
-  --radius: 6px;
+  --theme-green: #1f7a36;
+  --theme-blue: #0062cc;
+  --theme-purple: #8944ab;
+  --theme-pink: #c8104a;
+  --theme-orange: #b84a00;
+  --theme-gray: #636366;
+  --accent: light-dark(var(--theme-green), #30d158);
+  --accent-text: light-dark(#ffffff, #0b0b0c);
+  /* 強調の色から作る色（テーマの色を変えると一緒に変わる） */
+  --accent-hover: color-mix(in srgb, var(--accent), light-dark(#000000, #ffffff) 14%);
+  --accent-soft: light-dark(color-mix(in srgb, var(--accent) 13%, transparent), color-mix(in srgb, var(--accent) 24%, transparent));
+  --accent-glow: color-mix(in srgb, var(--accent) 38%, transparent);
+  --danger: light-dark(#d70015, #ff6961);
+  --danger-text: light-dark(#ffffff, #0b0b0c);
+  --danger-soft: light-dark(color-mix(in srgb, #d70015 10%, transparent), color-mix(in srgb, #ff6961 20%, transparent));
+  --warn: light-dark(#985a00, #ffb340);
+  --warn-soft: light-dark(color-mix(in srgb, #ff9f0a 16%, transparent), color-mix(in srgb, #ffb340 18%, transparent));
+  --mark: light-dark(#ffe28a, #6b5a1e);
+  --focus: var(--accent);
+
+  /* 角の丸み。大きい面ほど丸くする */
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+
+  /* 浮かぶ面の影。大きい面ほど厚く見せる */
+  --shadow-chip: 0 1px 2px rgb(0 0 0 / 0.1), 0 0 0 0.5px rgb(0 0 0 / 0.04);
+  --shadow-float: 0 12px 32px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.5)), 0 2px 6px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3));
+
+  /* 半透明の素材（メニューなど、ほかの物の上に浮かぶ面） */
+  --material: light-dark(rgb(252 252 253 / 0.78), rgb(44 44 46 / 0.78));
+  --material-edge: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.12));
+  --material-blur: blur(24px) saturate(180%);
+
+  /* ばね。Apple の damping（減衰比）と response（秒）から計算した動き。
+     減衰比 1 は行き過ぎずに止まる。弾ませるのは、投げるような勢いのある操作のあとだけにする決まりなので、
+     そうした操作の無いこの拡張機能では、どれも減衰比 1 にする */
+  --ease-spring: linear(0, 0.034, 0.114, 0.214, 0.32, 0.422, 0.515, 0.598, 0.67, 0.731, 0.782, 0.825, 0.859, 0.888, 0.911, 0.929, 0.944, 0.956, 0.965, 0.973, 0.979, 0.983, 0.987, 0.99, 0.992, 0.994, 0.995, 0.996, 0.997, 0.998, 0.998, 0.999, 1);
+  --dur-spring: 440ms; /* 減衰比 1、response 0.3 秒 */
+  --dur-spring-slow: 590ms; /* 減衰比 1、response 0.4 秒 */
+  --dur-fade: 160ms;
+  /* 出てくるときの始まりの形。「視差効果を減らす」ではどちらも動かさない */
+  --enter-scale: 0.96;
+  --enter-shift: 6px;
+
   font-family: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+  font-optical-sizing: auto;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 :root[data-theme="light"] {
@@ -43,97 +87,105 @@
   color-scheme: dark;
 }
 
+/* 暗い表示の強調の色は明るめにし、その上の文字は黒に近い色にする */
 :root[data-accent="blue"] {
-  --accent: light-dark(var(--theme-blue), #7aa7ff);
-  --accent-hover: light-dark(#1b47a6, #9dbdff);
-  --accent-text: light-dark(#ffffff, #0b1530);
-  --accent-soft: light-dark(#e4ecfb, #1d2a44);
+  --accent: light-dark(var(--theme-blue), #409cff);
 }
 
 :root[data-accent="purple"] {
-  --accent: light-dark(var(--theme-purple), #b493f5);
-  --accent-hover: light-dark(#5a32a3, #c8adf8);
-  --accent-text: light-dark(#ffffff, #1c1033);
-  --accent-soft: light-dark(#efe8fa, #2e2445);
+  --accent: light-dark(var(--theme-purple), #c77dff);
 }
 
 :root[data-accent="pink"] {
-  --accent: light-dark(var(--theme-pink), #f48fb5);
-  --accent-hover: light-dark(#a3275a, #f7aac7);
-  --accent-text: light-dark(#ffffff, #33101e);
-  --accent-soft: light-dark(#fbe6ee, #42232f);
+  --accent: light-dark(var(--theme-pink), #ff6482);
 }
 
 :root[data-accent="orange"] {
-  --accent: light-dark(var(--theme-orange), #f5a35c);
-  --accent-hover: light-dark(#964508, #f8b97f);
-  --accent-text: light-dark(#ffffff, #331a05);
-  --accent-soft: light-dark(#fbeedf, #3d2c1c);
+  --accent: light-dark(var(--theme-orange), #ffa340);
 }
 
 :root[data-accent="gray"] {
-  --accent: light-dark(var(--theme-gray), #b8c2cc);
-  --accent-hover: light-dark(#2f3740, #cfd6dd);
-  --accent-text: light-dark(#ffffff, #14181c);
-  --accent-soft: light-dark(#e8ebee, #2c3238);
+  --accent: light-dark(var(--theme-gray), #aeaeb2);
 }
 
 * {
   box-sizing: border-box;
 }
 
+/* テーマを切り替えたときに、明るさが急に変わらないようにする */
 html,
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 /* 文字の大きさは rem で書き、Chrome の文字サイズの設定に従う（標準で 1rem = 16px）。
-   本文とボタンは 14px、メモの本文は 16px。12px は文字数・時刻・キーの表示など、数だけを出す所に限る */
+   本文とボタンは 14px、メモの本文は 16px。12px は文字数・時刻・キーの表示など、数だけを出す所に限る。
+   字間は大きさで変える。小さい字は少し広げ、見出しは詰める */
 body {
   font-size: 0.875rem;
 }
 
+/* ボタン。縁は付けず、塗りで押せる所を示す。押した瞬間に沈み、離すとばねで戻る */
 button,
 select {
   font: inherit;
+  font-feature-settings: "palt";
+  letter-spacing: 0.02em;
   color: inherit;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background-color: var(--surface);
+  border: 0;
   border-radius: var(--radius);
-  padding: 4px 10px;
+  padding: 5px 12px;
   cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.2s ease,
+    opacity 0.15s ease,
+    transform var(--dur-spring) var(--ease-spring);
 }
 
 button:hover:not(:disabled) {
-  background: var(--surface-strong);
+  background-color: var(--surface-strong);
+}
+
+/* 押している間。沈み込みと色は遅れなしで出す */
+button:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: 0s;
 }
 
 button:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: default;
 }
 
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background-color: var(--accent);
   color: var(--accent-text);
+  font-weight: 600;
 }
 
 button.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background-color: var(--accent-hover);
 }
 
 button.danger {
-  background: var(--danger);
-  border-color: var(--danger);
+  background-color: var(--danger);
   color: var(--danger-text);
+  font-weight: 600;
+}
+
+button.danger:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--danger), light-dark(#000000, #ffffff) 14%);
 }
 
 :focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 [hidden] {
@@ -147,16 +199,18 @@ button.danger {
   gap: 6px;
   color: var(--muted);
   font-size: 0.75rem;
+  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
 .status::before {
   content: "";
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--muted);
   flex: none;
+  transition: background-color 0.3s ease;
 }
 
 .status.ok::before {
@@ -173,4 +227,40 @@ button.danger {
 
 .status.error::before {
   background: var(--danger);
+}
+
+/* 「視差効果を減らす」：位置や大きさは動かさず、薄く重ねて切り替えるだけにする */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-spring: 1ms;
+    --dur-spring-slow: 1ms;
+    --enter-scale: 1;
+    --enter-shift: 0px;
+  }
+
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* 「透明度を下げる」：半透明の素材をやめて、不透明な面にする */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --material: var(--bg-elevated);
+    --material-blur: none;
+  }
+}
+
+/* 「コントラストを上げる」：塗りだけで示していた所にも縁を付け、区切りを濃くする */
+@media (prefers-contrast: more) {
+  :root {
+    --separator: var(--border-strong);
+    --border: var(--border-strong);
+    --material: var(--bg-elevated);
+    --material-edge: var(--border-strong);
+  }
+
+  button:not(.primary, .danger) {
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
 }

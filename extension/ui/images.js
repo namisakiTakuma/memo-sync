@@ -220,7 +220,17 @@ export function createImageStrip({ view: screen, showNotice, onRemoved, onReplac
     viewing = id;
     returnTo = ids().indexOf(id);
     paintViewer();
+    zoomFrom(document.activeElement?.closest?.('.thumb, .preview-image'));
     el.viewer.showModal();
+  }
+
+  // 押したサムネイルから大きくなり、閉じるとそこへ戻るように、画面の真ん中からのずれを覚える（editor.css の .viewer）
+  function zoomFrom(origin) {
+    const rect = origin?.getBoundingClientRect();
+    const x = rect ? rect.left + rect.width / 2 - window.innerWidth / 2 : 0;
+    const y = rect ? rect.top + rect.height / 2 - window.innerHeight / 2 : 0;
+    el.viewer.style.setProperty('--from-x', `${Math.round(x)}px`);
+    el.viewer.style.setProperty('--from-y', `${Math.round(y)}px`);
   }
 
   function paintViewer() {
@@ -267,7 +277,10 @@ export function createImageStrip({ view: screen, showNotice, onRemoved, onReplac
 
   el.viewer.addEventListener('close', () => {
     viewing = null;
-    el.viewerImage.removeAttribute('src');
+    // 縮んで戻る間は画像を残し、終わってから外す
+    setTimeout(() => {
+      if (!el.viewer.open) el.viewerImage.removeAttribute('src');
+    }, 500);
     setAnnotating(false);
     focusThumb(Math.max(0, returnTo ?? 0));
   });

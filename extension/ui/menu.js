@@ -104,8 +104,12 @@ export function createMenu(box) {
     const room = downward ? below : above;
     if (box.offsetHeight > room) box.style.maxHeight = `${Math.max(120, room)}px`;
     const top = downward ? rect.bottom + 4 : rect.top - 4 - box.offsetHeight;
+    const left = Math.max(4, Math.min(rect.left, width - box.offsetWidth - 4));
     box.style.top = `${Math.max(4, top)}px`;
-    box.style.left = `${Math.max(4, Math.min(rect.left, width - box.offsetWidth - 4))}px`;
+    box.style.left = `${left}px`;
+    // 開いた元から広がり、閉じるとそこへ縮むように、開いた元の側を動きの起点にする
+    const originX = Math.min(Math.max(rect.left + rect.width / 2 - left, 0), box.offsetWidth);
+    box.style.transformOrigin = `${originX}px ${downward ? '0' : '100%'}`;
   }
 
   // entries は上の項目の並び（null は飛ばす）。returnTo は閉じたときにフォーカスを戻す場所

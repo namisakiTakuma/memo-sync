@@ -48,6 +48,7 @@ import { createSensitiveBar } from './sensitive-bar.js';
 import { createNotices } from './notice.js';
 import { createMenu, isMenuKey } from './menu.js';
 import { editInline } from './inline-edit.js';
+import { createIndicator, createLayoutMotion } from './motion.js';
 
 const view = document.body.dataset.view;
 const $ = (id) => document.getElementById(id);
@@ -137,6 +138,15 @@ const state = {
 
 const notices = createNotices({ focusEditor: () => focusEditor() });
 const showNotice = (text, tone, options) => notices.show(text, tone, options);
+
+// 選んでいるタブの下を滑る板と、並びが変わったタブとグループをばねで動かす仕組み（motion.js）
+const tabThumb = document.createElement('span');
+tabThumb.className = 'tab-thumb';
+tabThumb.setAttribute('aria-hidden', 'true');
+el.tabs.classList.add('has-thumb');
+const thumb = createIndicator(tabThumb);
+const tabMotion = createLayoutMotion(el.tabs, (node) => node.dataset.id ?? null);
+const groupMotion = createLayoutMotion(el.groups, (node) => (node.classList.contains('group-chip') ? (node.dataset.group ?? '') : null));
 
 function openSettings(anchor = '') {
   chrome.tabs.create({ url: chrome.runtime.getURL(`ui/options.html${anchor ? `#${anchor}` : ''}`) });
@@ -444,7 +454,9 @@ function renderTabs() {
   // 作り直してもキー操作の場所が外れないように、選んでいたタブを覚えておく
   const focusedId = el.tabs.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   const current = state.shown.includes(state.currentId) ? state.currentId : state.shown[0];
+  const before = tabMotion.measure();
   el.tabs.replaceChildren(
+    tabThumb,
     ...state.shown.map((id) => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -464,6 +476,9 @@ function renderTabs() {
       return button;
     }),
   );
+  // 並びが変わったタブは前の場所から動いて見せ、選んでいるタブの下へ板を滑らせる
+  tabMotion.play(before);
+  thumb.move(el.tabs.querySelector('.tab[aria-selected="true"]'));
   if (focusedId) tabButton(focusedId)?.focus();
   // タブが何行にもなってスクロールしているときも、選んでいるタブを見える位置に出す
   el.tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -530,7 +545,9 @@ function renderGroups() {
   const focused = active?.classList.contains('group-chip') ? (active.dataset.group ?? '') : null;
   const count = (name) => state.visible.filter((id) => state.doc.memos[id].group === name).length;
   const chips = names.length ? [groupChip(null, 'すべて', state.visible.length), ...names.map((name) => groupChip(name, name, count(name)))] : [];
+  const before = groupMotion.measure();
   el.groups.replaceChildren(...chips, addGroupButton());
+  groupMotion.play(before);
   if (focused === '') el.groups.querySelector('.group-chip:not([data-group])')?.focus();
   else if (focused) groupChipButton(focused)?.focus();
   else if (active?.classList.contains('group-add')) el.groups.querySelector('.group-add')?.focus();
