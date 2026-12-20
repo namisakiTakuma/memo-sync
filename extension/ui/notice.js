@@ -29,12 +29,32 @@ export function createNotices({ focusEditor = () => $('memo')?.focus() } = {}) {
   let current = null; // { text, tone, action }
   let heldError = null; // info に場所を譲っている間のエラー
 
+  // 「元に戻す」などのボタンが付くお知らせの、残り時間の線。消えるまでに縮み、止めている間は線も止まる
+  const line = document.createElement('span');
+  line.className = 'notice-timer';
+  line.setAttribute('aria-hidden', 'true');
+  line.hidden = true;
+  el.bar.append(line);
+  let lineAnim = null;
+  let total = 0;
+
+  function startLine(ms) {
+    lineAnim?.cancel();
+    lineAnim = null;
+    total = ms;
+    line.hidden = !ms;
+    if (!ms) return;
+    lineAnim = line.animate([{ scale: '1 1' }, { scale: '0 1' }], { duration: ms, easing: 'linear', fill: 'forwards' });
+    lineAnim.pause();
+  }
+
   function paint(notice) {
     current = notice;
     // 消すときに中のボタンにフォーカスがあれば、入力欄へ移す（見えないボタンに残さない）
     if (!notice && el.bar.contains(document.activeElement)) focusEditor();
     el.bar.className = notice ? `notice-bar ${notice.tone}` : 'notice-bar empty';
     if (!notice) {
+      startLine(0);
       el.text.textContent = '';
       el.action.hidden = true;
       el.close.hidden = true;
@@ -59,12 +79,18 @@ export function createNotices({ focusEditor = () => $('memo')?.focus() } = {}) {
     if (timer || !left || isHeld()) return;
     since = Date.now();
     timer = setTimeout(expire, left);
+    if (lineAnim) {
+      lineAnim.currentTime = Math.max(0, total - left);
+      lineAnim.play();
+    }
   }
 
   function pause() {
     if (!timer) return;
     stopTimer();
     left = Math.max(MIN_LEFT, left - (Date.now() - since));
+    lineAnim?.pause();
+    if (lineAnim) lineAnim.currentTime = Math.max(0, total - left);
   }
 
   // action: { label, run }。duration を渡すと、その時間で消す（info のとき）
@@ -74,6 +100,7 @@ export function createNotices({ focusEditor = () => $('memo')?.focus() } = {}) {
     if (tone === 'error') heldError = null;
     paint({ text, tone, action });
     left = tone === 'info' ? (duration ?? (action ? ACTION_FOR : INFO_FOR)) : 0;
+    startLine(action ? left : 0);
     resume();
   }
 
@@ -95,6 +122,16 @@ export function createNotices({ focusEditor = () => $('memo')?.focus() } = {}) {
   // 処理中のお知らせだけを消す（結果を出さずに終わったとき）
   function clearBusy() {
     if (current?.tone === 'busy') expire();
+  }
+
+  // 画面には出さず、読み上げだけで伝える（押したボタンそのものが結果を見せているとき）。処理中のお知らせは消す。
+  // 同じ文が続いても読み上げられるよう、いったん空にしてから入れる
+  function say(text) {
+    clearBusy();
+    el.live.textContent = '';
+    requestAnimationFrame(() => {
+      el.live.textContent = text;
+    });
   }
 
   el.action.addEventListener('click', () => {
@@ -164,5 +201,5 @@ export function createNotices({ focusEditor = () => $('memo')?.focus() } = {}) {
     if (hadFocus) document.getElementById('memo')?.focus();
   }
 
-  return { show, close, clearBusy, banner, removeBanner, hasBanner: (id) => banners.has(id) };
+  return { show, say, close, clearBusy, banner, removeBanner, hasBanner: (id) => banners.has(id) };
 }

@@ -220,7 +220,17 @@ export function createImageStrip({ view: screen, showNotice, onRemoved, onReplac
     viewing = id;
     returnTo = ids().indexOf(id);
     paintViewer();
+    zoomFrom(document.activeElement?.closest?.('.thumb, .preview-image'));
     el.viewer.showModal();
+  }
+
+  // 押したサムネイルから大きくなり、閉じるとそこへ戻るように、画面の真ん中からのずれを覚える（editor.css の .viewer）
+  function zoomFrom(origin) {
+    const rect = origin?.getBoundingClientRect();
+    const x = rect ? rect.left + rect.width / 2 - window.innerWidth / 2 : 0;
+    const y = rect ? rect.top + rect.height / 2 - window.innerHeight / 2 : 0;
+    el.viewer.style.setProperty('--from-x', `${Math.round(x)}px`);
+    el.viewer.style.setProperty('--from-y', `${Math.round(y)}px`);
   }
 
   function paintViewer() {
@@ -233,7 +243,113 @@ export function createImageStrip({ view: screen, showNotice, onRemoved, onReplac
     el.viewerIndex.textContent = `画像 ${numberOf(viewing)}`;
     el.viewerPrev.disabled = at <= 0;
     el.viewerNext.disabled = at >= list.length - 1;
+    resetZoom();
   }
+
+  // ---- 拡大（トラックパッドのピンチ・⌘ か Ctrl ＋ホイール・ダブルクリック・＋／－キー） ----
+  // 指している場所を中心に大きくし、拡大中はドラッグか 2 本指のスクロールで動かす。端より先へは、引くほど重くなる。
+  // 画面の写真の小さな文字を読むため。画像を変えたとき・閉じたとき・印を付け始めたときは元に戻す
+  const MAX_ZOOM = 4;
+  const frame = document.createElement('div');
+  frame.className = 'viewer-frame';
+  frame.title = 'ダブルクリックかピンチで拡大。拡大中はドラッグで動かす';
+  el.viewerImage.replaceWith(frame);
+  frame.append(el.viewerImage);
+  let zoom = { s: 1, x: 0, y: 0 };
+  let grab = null;
+
+  function paintZoom({ smooth = false } = {}) {
+    const img = el.viewerImage;
+    img.classList.toggle('smooth', smooth);
+    img.style.scale = zoom.s === 1 ? '' : String(zoom.s);
+    img.style.translate = zoom.x || zoom.y ? `${zoom.x}px ${zoom.y}px` : '';
+    frame.classList.toggle('zoomed', zoom.s > 1);
+    if (viewing) el.viewerIndex.textContent = `画像 ${numberOf(viewing)}${zoom.s > 1.01 ? `・${Math.round(zoom.s * 100)}%` : ''}`;
+  }
+
+  // 動かせる範囲：拡大した画像の端が、元の枠より内側に入らないところまで
+  function limits(s) {
+    return { x: ((s - 1) * el.viewerImage.offsetWidth) / 2, y: ((s - 1) * el.viewerImage.offsetHeight) / 2 };
+  }
+  const clamp = (v, m) => Math.max(-m, Math.min(m, v));
+  // 端より先は、引いた量ほどは動かさない（ゴムのように重くする）
+  const band = (v, m, size) => {
+    const over = Math.abs(v) - m;
+    return over <= 0 ? v : Math.sign(v) * (m + (over * size * 0.55) / (size + 0.55 * over));
+  };
+
+  // (cx, cy) の点が画面の同じ場所に残るように、倍率を s にする
+  function zoomAt(s, cx, cy, options) {
+    const next = Math.max(1, Math.min(MAX_ZOOM, s));
+    const rect = el.viewerImage.getBoundingClientRect();
+    const midX = rect.left + rect.width / 2;
+    const midY = rect.top + rect.height / 2;
+    const ux = (cx - midX) / zoom.s;
+    const uy = (cy - midY) / zoom.s;
+    const m = limits(next);
+    zoom = { s: next, x: clamp(cx - (midX - zoom.x) - next * ux, m.x), y: clamp(cy - (midY - zoom.y) - next * uy, m.y) };
+    paintZoom(options);
+  }
+
+  function zoomCenter(s) {
+    const rect = frame.getBoundingClientRect();
+    zoomAt(s, rect.left + rect.width / 2, rect.top + rect.height / 2, { smooth: true });
+  }
+
+  function resetZoom(options) {
+    grab = null;
+    zoom = { s: 1, x: 0, y: 0 };
+    paintZoom(options);
+  }
+
+  frame.addEventListener(
+    'wheel',
+    (event) => {
+      if (annotating) return;
+      if (event.ctrlKey || event.metaKey) {
+        // トラックパッドのピンチは、Ctrl を押したホイールとして届く
+        event.preventDefault();
+        zoomAt(zoom.s * Math.exp(-event.deltaY * 0.01), event.clientX, event.clientY);
+      } else if (zoom.s > 1) {
+        event.preventDefault();
+        const m = limits(zoom.s);
+        zoom = { ...zoom, x: clamp(zoom.x - event.deltaX, m.x), y: clamp(zoom.y - event.deltaY, m.y) };
+        paintZoom();
+      }
+    },
+    { passive: false },
+  );
+
+  frame.addEventListener('dblclick', (event) => {
+    if (annotating) return;
+    if (zoom.s > 1) resetZoom({ smooth: true });
+    else zoomAt(2.5, event.clientX, event.clientY, { smooth: true });
+  });
+
+  frame.addEventListener('pointerdown', (event) => {
+    if (annotating || zoom.s <= 1 || event.button !== 0) return;
+    frame.setPointerCapture(event.pointerId);
+    grab = { id: event.pointerId, px: event.clientX, py: event.clientY, x: zoom.x, y: zoom.y };
+    frame.classList.add('grabbing');
+  });
+  frame.addEventListener('pointermove', (event) => {
+    if (!grab || event.pointerId !== grab.id) return;
+    const m = limits(zoom.s);
+    const x = band(grab.x + event.clientX - grab.px, m.x, frame.clientWidth);
+    const y = band(grab.y + event.clientY - grab.py, m.y, frame.clientHeight);
+    zoom = { ...zoom, x, y };
+    paintZoom();
+  });
+  const release = (event) => {
+    if (!grab || event.pointerId !== grab.id) return;
+    grab = null;
+    frame.classList.remove('grabbing');
+    const m = limits(zoom.s);
+    zoom = { ...zoom, x: clamp(zoom.x, m.x), y: clamp(zoom.y, m.y) };
+    paintZoom({ smooth: true });
+  };
+  frame.addEventListener('pointerup', release);
+  frame.addEventListener('pointercancel', release);
 
   // 前後の画像へ（本体がまだ届いていない画像は飛ばす）
   function step(direction) {
@@ -262,12 +378,20 @@ export function createImageStrip({ view: screen, showNotice, onRemoved, onReplac
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       step(event.key === 'ArrowLeft' ? -1 : 1);
+    } else if (['+', '=', '-', '0'].includes(event.key) && !event.metaKey && !event.ctrlKey && event.target.tagName !== 'INPUT') {
+      event.preventDefault();
+      if (event.key === '0') resetZoom({ smooth: true });
+      else zoomCenter(event.key === '-' ? zoom.s / 1.5 : zoom.s * 1.5);
     }
   });
 
   el.viewer.addEventListener('close', () => {
+    resetZoom();
     viewing = null;
-    el.viewerImage.removeAttribute('src');
+    // 縮んで戻る間は画像を残し、終わってから外す
+    setTimeout(() => {
+      if (!el.viewer.open) el.viewerImage.removeAttribute('src');
+    }, 500);
     setAnnotating(false);
     focusThumb(Math.max(0, returnTo ?? 0));
   });
@@ -320,6 +444,7 @@ export function createImageStrip({ view: screen, showNotice, onRemoved, onReplac
 
   function setAnnotating(on) {
     annotating = on;
+    if (on) resetZoom();
     el.viewerImage.hidden = on;
     el.viewerActions.hidden = on;
     el.canvas.hidden = !on;

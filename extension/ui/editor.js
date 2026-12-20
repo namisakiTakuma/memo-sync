@@ -15,7 +15,7 @@
 //
 // タブは番号だけ。グループはタブの上の行に並べ、タブを上のグループにドラッグすると入る（「すべて」に落とすと外れる）。
 // 新しいグループは行の右端の「＋ グループ」から作り、表示中のメモを入れる（その場で名前を書く。inline-edit.js）。
-// グループの色・並べ替え・やめるは、グループの右クリックで出すメニュー（menu.js）から。
+// グループの並べ替え・名前を変える・やめるは、グループの右クリックで出すメニュー（menu.js）から。
 // グループもタブと同じく、ドラッグか Alt + ←／→ で並べ替えられる（並びは lib/group-order.js）。
 
 import {
@@ -34,7 +34,6 @@ import {
 import { MEMO_PREFIX, docFromParts, memoKey } from '../lib/local-doc.js';
 import { extractLinks, linkLabel } from '../lib/links.js';
 import { formatTimestamp, formatWhen } from '../lib/time-format.js';
-import { GROUP_COLORS, GROUP_COLOR_KEY, assignGroupColors, readGroupColors, renameGroupColor } from '../lib/group-colors.js';
 import { GROUP_ORDER_KEY, placeGroup, readGroupOrder, renameGroupOrder, sortGroups, stepGroup } from '../lib/group-order.js';
 import { errorText } from '../lib/errors.js';
 import { APP_NAME, MODE_LABELS, applyAppName, describeProblem, describeStatus, firstLine, send } from './common.js';
@@ -48,6 +47,8 @@ import { createSensitiveBar } from './sensitive-bar.js';
 import { createNotices } from './notice.js';
 import { createMenu, isMenuKey } from './menu.js';
 import { editInline } from './inline-edit.js';
+import { createIndicator, createLayoutMotion } from './motion.js';
+import { createPalette } from './palette.js';
 
 const view = document.body.dataset.view;
 const $ = (id) => document.getElementById(id);
@@ -110,8 +111,6 @@ const state = {
   groupOrder: [], // 並べ替えたグループの順（Chrome の同期機能に置く）
   revealedId: null, // 隠しているメモのうち、今だけ「表示する」を押したもの
   live: false, // 書式を付けて表示している間。前に閉じたときの表示で始める
-  groupColors: {}, // 自分で選んだグループの色（Chrome の同期機能に置く）
-  colorMap: {}, // 今出しているグループの色（選んでいないものも含む）
   inlineEditing: false, // タブやグループの名前をその場で書き換えている間（その間はタブを作り直さない）
   pendingRender: false,
   lastEditAt: 0,
@@ -137,6 +136,15 @@ const state = {
 
 const notices = createNotices({ focusEditor: () => focusEditor() });
 const showNotice = (text, tone, options) => notices.show(text, tone, options);
+
+// 選んでいるタブの下を滑る板と、並びが変わったタブとグループをばねで動かす仕組み（motion.js）
+const tabThumb = document.createElement('span');
+tabThumb.className = 'tab-thumb';
+tabThumb.setAttribute('aria-hidden', 'true');
+el.tabs.classList.add('has-thumb');
+const thumb = createIndicator(tabThumb);
+const tabMotion = createLayoutMotion(el.tabs, (node) => node.dataset.id ?? null);
+const groupMotion = createLayoutMotion(el.groups, (node) => (node.classList.contains('group-chip') ? (node.dataset.group ?? '') : null));
 
 function openSettings(anchor = '') {
   chrome.tabs.create({ url: chrome.runtime.getURL(`ui/options.html${anchor ? `#${anchor}` : ''}`) });
@@ -236,8 +244,66 @@ const memoCopy = createMemoCopy({
   getText: () => el.memo.value,
   isVeiled: () => isVeiled(),
   showNotice,
+  say: (text) => notices.say(text),
   openMenu: (...args) => menu.open(...args),
 });
+// ⌘K で開く、操作とメモを名前で呼ぶ欄（palette.js）。項目は開くたびに、今のメモとグループに合わせて作る
+const palette = createPalette({ getCommands: () => paletteCommands() });
+
+function paletteCommands() {
+  const id = state.currentId;
+  const memo = state.doc.memos[id];
+  const mod = isMac ? '⌘' : 'Ctrl+';
+  const veiled = isVeiled();
+  const commands = [];
+  const add = (section, label, run, extra = {}) => commands.push({ section, label, run, ...extra });
+
+  // 隠しているメモは、1 行目を出さない（名前でも探せない）
+  state.visible.forEach((memoId, i) => {
+    if (memoId === id) return;
+    const other = state.doc.memos[memoId];
+    const name = other.hidden ? '隠しているメモ' : firstLine(other.text).slice(0, 40) || '空のメモ';
+    add('メモに移る', `メモ ${i + 1}「${name}」`, () => {
+      select(memoId);
+      focusEditor();
+    }, { keywords: other.group ?? '' });
+  });
+
+  if (!veiled) {
+    add('コピー', 'コピー（AI に渡す形）', () => memoCopy.copy(), { keywords: 'copy' });
+    add('コピー', '書式付きでコピー', () => memoCopy.copy({ format: 'rich' }), { keywords: 'copy html' });
+    add('コピー', '記号を外してコピー', () => memoCopy.copy({ format: 'plain' }), { keywords: 'copy text' });
+    add('書く', '日時を入れる', insertNow, { keywords: 'date time 時刻 今日' });
+    add('書く', 'URL を入れる', requestUrl, { keywords: 'url link リンク ページ' });
+    add('書く', '表や見出しを入れる', () => {
+      focusEditor();
+      slashMenu.openHere();
+    }, { shortcut: `${mod}/`, keywords: 'table heading check チェック' });
+    add('書く', state.live ? '記号のまま表示する' : '書式を付けて表示する', () => setLive(!state.live, { focus: true }), {
+      shortcut: `${mod}E`,
+      keywords: 'markdown preview',
+    });
+  }
+  add('このメモ', el.toggleVeil.getAttribute('aria-label') ?? 'このメモを隠す', () => el.toggleVeil.click(), { keywords: 'hide' });
+
+  for (const name of state.groups) {
+    if (memo?.group !== name) add('グループ', `グループ「${name}」に入れる`, () => moveToGroup(id, name), { keywords: 'group' });
+  }
+  if (memo?.group) add('グループ', `グループ「${memo.group}」から外す`, () => moveToGroup(id, ''), { keywords: 'group' });
+  add('グループ', '新しいグループを作る', () => el.groups.querySelector('.group-add')?.click(), { keywords: 'group new' });
+  if (state.group) add('グループ', 'すべてのメモを出す', () => setGroup(null), { keywords: 'group all' });
+  for (const name of state.groups) {
+    if (state.group !== name) add('グループ', `「${name}」のメモだけを出す`, () => setGroup(name), { keywords: 'group filter 絞り込む' });
+  }
+
+  if (!el.add.disabled) add('そのほか', 'メモを追加', () => el.add.click(), { keywords: 'new add 新しい' });
+  add('そのほか', 'すべてのメモから探す', () => search.open({ replace: false }), { shortcut: `${mod}F`, keywords: 'search find 検索' });
+  add('そのほか', 'すべてのメモで置換する', () => search.open({ replace: true }), { shortcut: isMac ? '⌘⇧H' : 'Ctrl+H', keywords: 'replace 置き換える' });
+  add('そのほか', el.switchView.getAttribute('aria-label') ?? '表示を切り替える', () => el.switchView.click(), { keywords: 'panel popup' });
+  add('そのほか', '設定を開く', () => el.openOptions.click(), { keywords: 'settings options' });
+  return commands;
+}
+
 const sensitive = createSensitiveBar({
   textarea: memoInput,
   getMemo: () => ({ memoId: state.currentId, hidden: !!state.doc.memos[state.currentId]?.hidden }),
@@ -293,12 +359,10 @@ async function init() {
   renderDeliveryError(base.deliveryError);
   // 読み込みが終わるまでは書けないようにしている（メモが決まる前の入力が保存されないため）
   el.memo.readOnly = false;
-  el.memo.placeholder = 'ここに書くと自動で保存します';
   live.setEditable(true);
-  live.setPlaceholder(el.memo.placeholder);
   state.ready = true;
+  updatePlaceholder();
   focusEditor();
-  loadGroupColors();
   loadGroupOrder();
   await showShortcuts();
   renderOnboarding(base.onboarding);
@@ -336,7 +400,6 @@ document.addEventListener('visibilitychange', liveSync);
 window.addEventListener('focus', liveSync);
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'sync' && changes[GROUP_COLOR_KEY]) loadGroupColors();
   if (area === 'sync' && changes[GROUP_ORDER_KEY]) loadGroupOrder();
   if (area !== 'local' || !state.ready) return;
   strip.onStorageChange(changes);
@@ -428,8 +491,6 @@ function renderTabs() {
   state.shown = shownIds();
   const natural = groupNames(state.doc);
   state.groups = sortGroups(natural, state.groupOrder);
-  // 色はメモの並びの順で割り当てる（グループを並べ替えても色が変わらないように）
-  state.colorMap = assignGroupColors(natural, state.groupColors);
   el.add.disabled = visible.length >= MAX_MEMOS;
   el.add.title = el.add.disabled ? `メモは ${MAX_MEMOS} 個までです` : 'メモを追加';
   el.remove.disabled = visible.length <= MIN_MEMOS;
@@ -440,11 +501,15 @@ function renderTabs() {
     state.pendingRender = true;
     return;
   }
+  // チップを作り直すと、載せていたチップから離れた知らせが来ないので、浮かせていたら戻しておく
+  spotlight(null);
   renderGroups();
   // 作り直してもキー操作の場所が外れないように、選んでいたタブを覚えておく
   const focusedId = el.tabs.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   const current = state.shown.includes(state.currentId) ? state.currentId : state.shown[0];
+  const before = tabMotion.measure();
   el.tabs.replaceChildren(
+    tabThumb,
     ...state.shown.map((id) => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -464,6 +529,9 @@ function renderTabs() {
       return button;
     }),
   );
+  // 並びが変わったタブは前の場所から動いて見せ、選んでいるタブの下へ板を滑らせる
+  tabMotion.play(before);
+  thumb.move(el.tabs.querySelector('.tab[aria-selected="true"]'));
   if (focusedId) tabButton(focusedId)?.focus();
   // タブが何行にもなってスクロールしているときも、選んでいるタブを見える位置に出す
   el.tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -472,28 +540,13 @@ function renderTabs() {
 const tabButton = (id) => el.tabs.querySelector(`.tab[data-id="${id}"]`);
 const groupChipButton = (name) => [...el.groups.querySelectorAll('.group-chip')].find((chip) => chip.dataset.group === name);
 
-// グループの色。自分で選んでいなければ、メモの並びの順に割り当てる（lib/group-colors.js）
-function groupColor(name) {
-  return GROUP_COLORS[state.colorMap[name]]?.hex ?? GROUP_COLORS.gray.hex;
-}
-
-async function loadGroupColors() {
-  try {
-    state.groupColors = await readGroupColors(chrome.storage.sync);
-  } catch {
-    state.groupColors = {};
-  }
-  renderTabs();
-}
-
-async function saveGroupColors(colors) {
-  state.groupColors = colors;
-  renderTabs();
-  try {
-    await chrome.storage.sync.set({ [GROUP_COLOR_KEY]: colors });
-  } catch (error) {
-    showNotice(errorText(error, 'グループの色を保存できませんでした。'), 'error');
-  }
+// グループは色で分けない（タブにも印は付けない）。「すべて」を出しているときにグループのチップに載せると
+// （キーボードではチップにフォーカスがある間）、そのグループのタブだけを濃く残し、ほかを薄くする。
+// group が null なら元に戻す
+function spotlight(group) {
+  const on = !!group && !state.group;
+  el.tabs.classList.toggle('spotlight', on);
+  for (const tab of el.tabs.querySelectorAll('.tab')) tab.classList.toggle('lit', on && tab.dataset.group === group);
 }
 
 async function loadGroupOrder() {
@@ -530,7 +583,9 @@ function renderGroups() {
   const focused = active?.classList.contains('group-chip') ? (active.dataset.group ?? '') : null;
   const count = (name) => state.visible.filter((id) => state.doc.memos[id].group === name).length;
   const chips = names.length ? [groupChip(null, 'すべて', state.visible.length), ...names.map((name) => groupChip(name, name, count(name)))] : [];
+  const before = groupMotion.measure();
   el.groups.replaceChildren(...chips, addGroupButton());
+  groupMotion.play(before);
   if (focused === '') el.groups.querySelector('.group-chip:not([data-group])')?.focus();
   else if (focused) groupChipButton(focused)?.focus();
   else if (active?.classList.contains('group-add')) el.groups.querySelector('.group-add')?.focus();
@@ -628,9 +683,11 @@ function groupChip(group, label, count) {
   }
   button.dataset.group = group;
   button.draggable = true;
-  button.classList.add('has-color');
-  button.style.setProperty('--group-color', groupColor(group));
-  button.title = `「${group}」のメモだけを出す\nダブルクリック：名前を変える\n右クリック：メモを入れる・外す、並べ替える、名前や色を変える、グループをやめる\nドラッグか Alt+←→：並べ替え\nタブをここにドラッグすると、このグループに入ります`;
+  button.addEventListener('pointerenter', () => spotlight(group));
+  button.addEventListener('pointerleave', () => spotlight(null));
+  button.addEventListener('focus', () => spotlight(group));
+  button.addEventListener('blur', () => spotlight(null));
+  button.title = `「${group}」のメモだけを出す\nダブルクリック：名前を変える\n右クリック：メモを入れる・外す、並べ替える、名前を変える、グループをやめる\nドラッグか Alt+←→：並べ替え\nタブをここにドラッグすると、このグループに入ります`;
   button.setAttribute('aria-label', `グループ「${group}」のメモ ${count} 件だけを出す`);
   button.setAttribute('aria-description', 'Shift+F10 でメニューを開く。Alt と左右の矢印で並べ替える');
   button.addEventListener('contextmenu', (event) => {
@@ -688,11 +745,9 @@ function decorateTab(button, id) {
   button.classList.toggle('has-text', memo.text.trim() !== '' || images > 0);
   button.classList.toggle('is-hidden', !!memo.hidden);
   button.classList.toggle('has-sensitive', flagged);
-  // 「すべて」を出しているときは、グループの色の線をタブの下に引く
-  const color = !state.group && memo.group ? groupColor(memo.group) : null;
-  button.classList.toggle('in-group', !!color);
-  if (color) button.style.setProperty('--group-color', color);
-  else button.style.removeProperty('--group-color');
+  // グループのチップに載せたときに、このタブを浮かせるかどうかの目印
+  if (memo.group) button.dataset.group = memo.group;
+  else delete button.dataset.group;
   const numberText = document.createElement('span');
   numberText.textContent = String(number);
   const parts = [numberText];
@@ -773,14 +828,6 @@ function clearDropMarks({ keepDragging = false } = {}) {
   }
 }
 
-// ドラッグ中のタブを、どのタブの前（または後ろ）に入れるか
-function dropTarget(event) {
-  const tab = event.target.closest?.('.tab');
-  if (!tab || !isTabDrag(event) || tab.dataset.id === draggingId) return null;
-  const rect = tab.getBoundingClientRect();
-  return { tab, after: event.clientX > rect.left + rect.width / 2 };
-}
-
 // ids はタブに出しているメモの新しい並び。絞り込んでいるときは、出していないメモの位置は変えない
 function applyOrder(shownOrder) {
   if (shownOrder.every((id, i) => id === state.shown[i])) return;
@@ -799,40 +846,78 @@ function applyOrder(shownOrder) {
   });
 }
 
+// ドラッグしている間は、入る場所へタブそのものを動かし、まわりのタブがばねでよけて隙間を作る（落とす前に結果が見える）。
+// 並びを決めるのは落としたときだけ。タブの溝の外へ出たり、Esc でやめたりしたら、元の並びへ戻る
+let dragOrder = null; // ドラッグを始めたときの並び
+let swappedWith = null; // 直前に入れ替えたタブ（幅の違うタブの上で、行ったり来たりしないように）
+
+function placeDragged(order) {
+  const before = tabMotion.measure();
+  for (const id of order) {
+    const tab = tabButton(id);
+    if (tab) el.tabs.append(tab);
+  }
+  tabMotion.play(before);
+  thumb.move(el.tabs.querySelector('.tab[aria-selected="true"]'));
+}
+
+const liveOrder = () => [...el.tabs.querySelectorAll('.tab')].map((tab) => tab.dataset.id);
+
 el.tabs.addEventListener('dragstart', (event) => {
   const tab = event.target.closest?.('.tab');
   if (!tab) return;
   draggingId = tab.dataset.id;
+  dragOrder = liveOrder();
+  swappedWith = null;
   event.dataTransfer.effectAllowed = 'move';
   event.dataTransfer.setData(TAB_TYPE, draggingId);
-  tab.classList.add('dragging');
+  // ドラッグの絵を撮った後に、元の場所を枠だけにする（同じ時に変えると、絵まで枠だけになる）
+  requestAnimationFrame(() => {
+    if (draggingId === tab.dataset.id) tab.classList.add('dragging');
+  });
 });
 
 el.tabs.addEventListener('dragover', (event) => {
-  const target = dropTarget(event);
-  if (!target) return;
+  if (!isTabDrag(event)) return;
   event.preventDefault();
   event.dataTransfer.dropEffect = 'move';
-  clearDropMarks({ keepDragging: true });
-  target.tab.classList.add(target.after ? 'drop-after' : 'drop-before');
+  const tab = event.target.closest?.('.tab');
+  if (!tab || tab.dataset.id === draggingId) {
+    swappedWith = null;
+    return;
+  }
+  if (tab.dataset.id === swappedWith) return;
+  // 指しているタブの場所へ入る。そのタブは、ドラッグしているタブが空けた側へずれる
+  const order = liveOrder().filter((id) => id !== draggingId);
+  const at = order.indexOf(tab.dataset.id);
+  const from = liveOrder().indexOf(draggingId);
+  order.splice(from <= at ? at + 1 : at, 0, draggingId);
+  swappedWith = tab.dataset.id;
+  placeDragged(order);
 });
 
 el.tabs.addEventListener('dragleave', (event) => {
-  if (!el.tabs.contains(event.relatedTarget)) clearDropMarks({ keepDragging: true });
+  if (!isTabDrag(event) || el.tabs.contains(event.relatedTarget)) return;
+  swappedWith = null;
+  if (dragOrder) placeDragged(dragOrder);
 });
 
 el.tabs.addEventListener('drop', (event) => {
-  const target = dropTarget(event);
-  if (!target) return;
+  if (!isTabDrag(event)) return;
   event.preventDefault();
-  const ids = state.shown.filter((id) => id !== draggingId);
-  ids.splice(ids.indexOf(target.tab.dataset.id) + (target.after ? 1 : 0), 0, draggingId);
+  const ids = liveOrder();
   draggingId = null;
+  dragOrder = null;
+  clearDropMarks();
   applyOrder(ids);
 });
 
 el.tabs.addEventListener('dragend', () => {
+  // 溝の外で離したとき・Esc でやめたときは、元の並びへ戻す（グループへ入れたときも並びは変えない）
+  if (dragOrder && liveOrder().some((id, i) => id !== dragOrder[i])) placeDragged(dragOrder);
   draggingId = null;
+  dragOrder = null;
+  swappedWith = null;
   clearDropMarks();
 });
 
@@ -951,6 +1036,33 @@ function showCurrent() {
   updateCount();
   strip.render(state.doc, state.currentId, state.mode);
   renderVeil();
+  updatePlaceholder();
+}
+
+// 空のメモには、使い方を 1 つ添える。書き始めれば消えるので邪魔にならない。別のメモを開くたびに次のヒントにする。
+// 設定画面や README を読まないと気づけない操作を、使う場所で知らせるため
+let tipAt = -1;
+let tipFor = null;
+function hints() {
+  const mod = isMac ? '⌘' : 'Ctrl+';
+  return [
+    `行の頭で / を打つと、表・見出し・チェックボックスを入れられます（日本語入力中は ${mod}/）`,
+    `${mod}E で、見出しや表を整えた見た目のまま書けます`,
+    `ほかのページで文字を選んで右クリック →「選んだ文字を${APP_NAME}に送る」で、ここに入ります`,
+    `${mod}F で、すべてのメモから探せます`,
+    `${mod}K で、コピーの形・グループ・ほかのメモなどを名前で呼べます`,
+    '「コピー」で、Claude Code などの AI にそのまま貼れる形でコピーします',
+  ];
+}
+
+function updatePlaceholder() {
+  if (!state.ready) return;
+  const moved = tipFor !== state.currentId;
+  tipFor = state.currentId;
+  if (moved && !el.memo.value) tipAt += 1;
+  const list = hints();
+  el.memo.placeholder = `ここに書くと自動で保存します\n\nヒント：${list[Math.max(0, tipAt) % list.length]}`;
+  live.setPlaceholder(el.memo.placeholder);
 }
 
 // 他の端末（または別の画面）で変わった内容を入力欄に映す。
@@ -1430,13 +1542,6 @@ function openGroupMenu(name) {
         ? { type: 'item', label: `メモ ${number} をグループから外す`, onSelect: () => moveToGroup(id, '') }
         : { type: 'item', label: `メモ ${number} をこのグループに入れる`, onSelect: () => moveToGroup(id, name) },
       { type: 'separator' },
-      {
-        type: 'swatches',
-        label: `グループ「${name}」の色`,
-        options: Object.entries(GROUP_COLORS).map(([key, color]) => ({ key, label: color.label, hex: color.hex, checked: state.colorMap[name] === key })),
-        onSelect: (key) => saveGroupColors({ ...state.groupColors, [name]: key }),
-      },
-      { type: 'separator' },
       { type: 'item', label: '左へ動かす', shortcut: `${alt}+←`, disabled: index <= 0, onSelect: () => reorderGroups(stepGroup(state.groups, name, -1)) },
       { type: 'item', label: '右へ動かす', shortcut: `${alt}+→`, disabled: index >= state.groups.length - 1, onSelect: () => reorderGroups(stepGroup(state.groups, name, 1)) },
       { type: 'separator' },
@@ -1458,6 +1563,11 @@ function renameGroupInline(name) {
     value: name,
     maxLength: MAX_GROUP_LENGTH,
     label: `グループ「${name}」の新しい名前`,
+    validate: (value) => {
+      const next = cleanLabel(value, MAX_GROUP_LENGTH);
+      if (!next) return '名前を入れてください';
+      return next !== name && state.groups.includes(next) ? `「${next}」はもうあります。別の名前にしてください` : null;
+    },
     onCommit: (value) => {
       const next = cleanLabel(value, MAX_GROUP_LENGTH);
       if (renameGroup(name, next)) shown = next;
@@ -1481,26 +1591,23 @@ function renameGroup(from, to) {
     if (state.doc.memos[id].group === from) setLocalLabel(id, { group: to });
   }
   saveUi();
-  // 並べ替えた場所と選んだ色は、新しい名前に引き継ぐ
+  // 並べ替えた場所は、新しい名前に引き継ぐ
   if (state.groupOrder.includes(from)) saveGroupOrder(renameGroupOrder(state.groupOrder, from, to), { render: false });
-  if (state.groupColors[from]) saveGroupColors(renameGroupColor(state.groupColors, from, to));
-  else renderTabs();
+  renderTabs();
   send('renameGroup', { from, to })
     .then(() => showNotice(`グループの名前を「${to}」にしました`))
     .catch((error) => showNotice(errorText(error), 'error'));
   return true;
 }
 
-// グループをやめる。メモはそのまま「すべて」に残り、選んだ色の記録は消す。すぐ後だけ「元に戻す」を出す
+// グループをやめる。メモはそのまま「すべて」に残る。すぐ後だけ「元に戻す」を出す
 async function dissolveGroup(name) {
   const ids = visibleIds(state.doc).filter((id) => state.doc.memos[id].group === name);
   if (!ids.length) return;
-  const color = state.groupColors[name];
   if (state.group === name) state.group = null;
   for (const id of ids) setLocalLabel(id, { group: '' });
   saveUi();
-  if (color) saveGroupColors(renameGroupColor(state.groupColors, name, ''));
-  else renderTabs();
+  renderTabs();
   try {
     await send('renameGroup', { from: name, to: '' });
   } catch (error) {
@@ -1508,16 +1615,15 @@ async function dissolveGroup(name) {
     return;
   }
   showNotice(`グループ「${name}」をやめました。メモ ${ids.length} 件はそのまま残っています`, 'info', {
-    action: { label: '元に戻す', run: () => restoreGroup(name, ids, color) },
+    action: { label: '元に戻す', run: () => restoreGroup(name, ids) },
     duration: UNDO_FOR,
   });
 }
 
-function restoreGroup(name, ids, color) {
+function restoreGroup(name, ids) {
   const alive = ids.filter((id) => state.visible.includes(id));
   for (const id of alive) setLocalLabel(id, { group: name });
-  if (color) saveGroupColors({ ...state.groupColors, [name]: color });
-  else renderTabs();
+  renderTabs();
   for (const id of alive) send('label', { id, changes: { group: name } }).catch((error) => showNotice(errorText(error), 'error'));
   showNotice(`グループ「${name}」に戻しました`);
 }
@@ -1731,6 +1837,12 @@ el.togglePreview.addEventListener('click', () => setLive(!state.live));
 document.addEventListener('keydown', (event) => {
   if (event.altKey || event.isComposing) return;
   const key = event.key.toLowerCase();
+  // 操作とメモを名前で呼ぶ欄（画像を大きく出している間は開かない）
+  if (key === 'k' && !event.shiftKey && (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
+    event.preventDefault();
+    if (!el.viewer.open) palette.toggle();
+    return;
+  }
   // 書式を付けて表示と、記号のまま表示を切り替える。探している間と、隠しているメモでは切り替えない
   if (key === 'e' && !event.shiftKey && (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
     event.preventDefault();

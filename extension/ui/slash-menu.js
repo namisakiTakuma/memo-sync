@@ -51,11 +51,17 @@ export function createSlashMenu({ box, surface, onAction }) {
   function place() {
     const at = surface().coords(from);
     if (!at) return;
-    const { width, height } = box.getBoundingClientRect();
+    // 出てくる途中は縮んでいるので、変形の影響を受けない大きさで測る
+    const width = box.offsetWidth;
+    const height = box.offsetHeight;
     const below = at.bottom + 4;
-    const top = below + height <= window.innerHeight - 4 ? below : Math.max(4, at.top - height - 4);
+    const downward = below + height <= window.innerHeight - 4;
+    const top = downward ? below : Math.max(4, at.top - height - 4);
+    const left = Math.max(4, Math.min(at.left, window.innerWidth - width - 4));
     box.style.top = `${top}px`;
-    box.style.left = `${Math.max(4, Math.min(at.left, window.innerWidth - width - 4))}px`;
+    box.style.left = `${left}px`;
+    // カーソルのある所から広がるように見せる
+    box.style.transformOrigin = `${Math.max(0, at.left - left)}px ${downward ? '0' : '100%'}`;
   }
 
   function show(at, byTyping) {
